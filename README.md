@@ -230,6 +230,12 @@ python -m agent_memory export --format jsonl --out notes.jsonl
 # CSV needs a text header. Optional tags use semicolons; session defaults to default.
 python -m agent_memory import notes.csv --dry-run
 python -m agent_memory import notes.csv
+# Notion database CSV requires Name or Title. Optional Text follows the title
+# after a blank line. Tags are comma-separated and Session defaults to default.
+# Headers ignore case and surrounding spaces. Other properties are ignored.
+# Rename a custom title column to Name first. Page files are not imported.
+python -m agent_memory import notion.csv --format notion-csv --dry-run
+python -m agent_memory import notion.csv --format notion-csv
 # Other file extensions are read as JSONL, while .md is read as the Markdown export format.
 python -m agent_memory import notes.jsonl
 # Round-trip a Markdown export back in: text, tags and session are preserved.

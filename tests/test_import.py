@@ -6,6 +6,7 @@ Run as a subprocess exactly as a user would.
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 
 def _run(tmp_path, *args, store_path=None):
@@ -305,3 +306,33 @@ def test_import_markdown_keeps_multiple_paragraphs_in_one_note(tmp_path):
         "first paragraph\n\nsecond paragraph\nthird line",
         "next note",
     ]
+
+
+def test_import_notion_csv(tmp_path):
+    source = Path(__file__).parent / "fixtures" / "notion.csv"
+    args = ("import", str(source), "--format", "notion-csv")
+    preview = _run(tmp_path, *args, "--dry-run")
+    assert preview.returncode == 0, preview.stderr
+    assert preview.stdout.strip() == "Would import 2 notes, skip 1 lines (4)."
+    assert not (tmp_path / "memory.jsonl").exists()
+    result = _run(tmp_path, *args)
+    assert result.returncode == 0, result.stderr
+    first, second = _store_records(tmp_path)
+    assert first["text"] == "Plan, Q1\n\nFirst line\nSecond line"
+    assert first["tags"] == ["data", "work"]
+    assert first["session"] == "team"
+    assert second["text"] == "Reading"
+    assert second["session"] == "default"
+
+
+def test_notion_title_headers_and_no_implicit_conversion(tmp_path):
+    source = tmp_path / "notes.csv"
+    source.write_bytes(b"\xef\xbb\xbf TITLE ,Status\nExample,Open\n")
+    assert _run(tmp_path, "import", str(source)).returncode == 2
+    args = ("import", str(source), "--format", "notion-csv")
+    assert _run(tmp_path, *args).returncode == 0
+    assert _store_records(tmp_path)[0]["text"] == "Example"
+    for header in ("Status", "Name, NAME"):
+        source.write_text(header + "\n", encoding="utf-8")
+        assert _run(tmp_path, *args).returncode == 2
+    assert len(_store_records(tmp_path)) == 1

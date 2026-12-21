@@ -1266,17 +1266,21 @@ def _jsonl_import_rows(contents: str):
             yield number, value, _import_line_error(value)
 
 
-def _csv_import_rows(contents: str):
+def _csv_import_rows(contents: str, *, notion: bool = False):
     reader = csv.reader(io.StringIO(contents, newline=""), strict=True)
     columns = next(reader, [])
-    if "text" not in columns:
+    if notion:
+        columns = [column.strip().casefold() for column in columns]
+        if not {"name", "title"}.intersection(columns):
+            raise ValueError("Notion CSV requires a Name or Title column")
+    elif "text" not in columns:
         raise ValueError("CSV header is missing the required 'text' column")
     if len(set(columns)) != len(columns):
         raise ValueError("duplicate CSV column name")
-    return _csv_records(reader, columns)
+    return _csv_records(reader, columns, notion=notion)
 
 
-def _csv_records(reader, columns):
+def _csv_records(reader, columns, *, notion: bool = False):
     while True:
         # A quoted note can span physical lines. Report the start of the record.
         number = reader.line_num + 1
@@ -1293,7 +1297,14 @@ def _csv_records(reader, columns):
             yield number, None, f"expected {len(columns)} columns, got {len(row)}"
             continue
         value = dict(zip(columns, row))
-        value["tags"] = [tag.strip() for tag in value.get("tags", "").split(";") if tag.strip()]
+        if notion:
+            title = value.get("name", "").strip() or value.get("title", "").strip()
+            body = value.get("text", "").strip()
+            value["text"] = "\n\n".join(part for part in (title, body) if part)
+        separator = "," if notion else ";"
+        value["tags"] = [
+            tag.strip() for tag in value.get("tags", "").split(separator) if tag.strip()
+        ]
         yield number, value, _import_line_error(value)
 
 
@@ -1317,8 +1328,10 @@ def cmd_import(args) -> int:
                 if suffix in (".md", ".markdown")
                 else "jsonl"
             )
-        if fmt == "csv":
-            rows = _csv_import_rows(input_path.read_bytes().decode("utf-8-sig"))
+        if fmt in ("csv", "notion-csv"):
+            rows = _csv_import_rows(
+                input_path.read_bytes().decode("utf-8-sig"), notion=fmt == "notion-csv"
+            )
         elif fmt == "markdown":
             rows = _markdown_import_rows(input_path.read_text(encoding="utf-8"))
         else:
@@ -2965,7 +2978,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("file", help="Path to a .csv, .md export or a JSONL file.")
     p.add_argument(
         "--format",
-        choices=("csv", "jsonl", "markdown"),
+        choices=("csv", "notion-csv", "jsonl", "markdown"),
         default=None,
         help="Input format; inferred from the file suffix when omitted.",
     )
