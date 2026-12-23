@@ -246,6 +246,8 @@ python -m agent_memory recall "login" --out results.json
 # Print one JSON object per matching note in ranked order. No matches print nothing.
 python -m agent_memory recall "login" --format jsonl
 python -m agent_memory recall "login" --format jsonl --out results.jsonl
+# Ranked matches with the same columns as CSV export, even when only the header remains.
+python -m agent_memory recall "login" --format csv --out results.csv
 
 # Print recall matches as Markdown sections instead of JSON
 python -m agent_memory recall "login" --format markdown

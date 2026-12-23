@@ -113,6 +113,35 @@ def test_cli_recall_markdown_out_and_empty(tmp_path, empty_store_dir):
     assert empty.stdout == "No matching notes.\n"
 
 
+def test_cli_recall_csv_matches_ranked_results(tmp_path):
+    for text in ('login, "reset"\nsecond line', "login cookie", "unrelated"):
+        saved = _run(tmp_path, "remember", text, "--tags", "auth,web")
+        assert saved.returncode == 0, saved.stderr
+    expected = json.loads(_run(tmp_path, "recall", "login").stdout)
+    assert len(expected) == 2
+    out = tmp_path / "nested" / "matches.csv"
+    result = _run(tmp_path, "recall", "login", "--format", "csv", "--out", str(out))
+    assert result.returncode == 0, result.stderr
+    assert out.read_text(encoding="utf-8") == result.stdout
+    rows = list(csv.DictReader(io.StringIO(result.stdout)))
+    assert rows == [
+        {
+            "id": note["id"],
+            "timestamp": note["timestamp"],
+            "session": note["session"],
+            "text": note["text"],
+            "tags": ";".join(note["tags"]),
+        }
+        for note in expected
+    ]
+
+
+def test_cli_recall_csv_no_matches(tmp_path):
+    result = _run(tmp_path, "recall", "missing", "--format", "csv")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "id,timestamp,session,text,tags\n"
+
+
 def test_cli_recall_jsonl_matches_ranked_results(tmp_path):
     for text in ("login café\nsecond line", "login cookie", "unrelated"):
         saved = _run(tmp_path, "remember", text)
@@ -146,7 +175,7 @@ def test_cli_recall_format_errors_and_json_unchanged(tmp_path):
     assert as_json.returncode == 0 and as_json.stdout == default.stdout
     one_line = _run(tmp_path, "recall", "login", "--json")
     assert one_line.returncode == 0 and one_line.stdout.count("\n") == 1
-    for fmt in ("markdown", "jsonl"):
+    for fmt in ("markdown", "jsonl", "csv"):
         conflict = _run(tmp_path, "recall", "login", "--format", fmt, "--json")
         assert conflict.returncode == 2
         assert "cannot be combined" in conflict.stderr and conflict.stdout == ""

@@ -928,6 +928,10 @@ def cmd_recall(args) -> int:
             results = [r for r in results if str(r.get("id", "")).strip().lower() not in outdated]
     if args.format == "markdown":
         return _print_recall_text(_render_recall_markdown(results), out=args.out)
+    if args.format == "csv":
+        buffer = io.StringIO()
+        _write_csv(results, buffer, EXPORT_COLUMNS, lineterminator="\n")
+        return _print_recall_text(buffer.getvalue(), out=args.out)
     if args.format == "jsonl":
         text = "".join(json.dumps(record, ensure_ascii=False) + "\n" for record in results)
         return _print_recall_text(text, out=args.out)
@@ -1392,11 +1396,15 @@ def _export_records(args, records, out, columns) -> int:
     if args.format == "json":
         print(json.dumps(records, ensure_ascii=False, indent=2), file=out)
         return 0
-    writer = csv.writer(out)
+    _write_csv(records, out, columns)
+    return 0
+
+
+def _write_csv(records, out, columns, *, lineterminator="\r\n") -> None:
+    writer = csv.writer(out, lineterminator=lineterminator)
     writer.writerow(columns)
     for r in records:
         writer.writerow([_export_column_value(r, column) for column in columns])
-    return 0
 
 
 def _markdown_import_rows(contents: str):
@@ -3171,9 +3179,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--format",
-        choices=("json", "jsonl", "markdown"),
+        choices=("json", "jsonl", "csv", "markdown"),
         default="json",
-        help="Output format: json (default), jsonl (one object per match) or markdown.",
+        help="Output format: json (default), jsonl (one object per match), csv or markdown.",
     )
     p.add_argument(
         "--graph",
